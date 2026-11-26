@@ -1,12 +1,12 @@
 # Red Horizon, Godot port
 
-A rewrite of Red Horizon in Godot 4 (GDScript), on the branch `claude/godot-port`. The JavaScript game
-in the rest of this repository is untouched and still the released game.
+A rewrite of Red Horizon in Godot 4 (GDScript). The JavaScript game, still the released one, lives in its own
+repository, `trdaniels90/mobile-rts`; this port started there (2026-11-26) and moved here.
 
 ## Open and play
 
 1. Install Godot 4.3 or later (the standard build, not .NET): https://godotengine.org/download
-2. In the Project Manager choose **Import**, pick `godot/project.godot`, then press **Run** (F5).
+2. In the Project Manager choose **Import**, pick `project.godot` in this repository, then press **Run** (F5).
 
 Controls: tap or click a soldier to select (shift-click adds), tap the ground to move, tap an enemy to attack.
 Drag pans on a phone (turn on **Box select** to drag a box instead); with a mouse, left-drag draws a box,
@@ -17,7 +17,7 @@ Structures: tap one in the sidebar to build it, tap it again when it says READY,
 ## What is in it (first step)
 
 - One 48x48 map: grass, dirt, three ore fields, woods and rocks that block movement.
-- Construction Yard, Power Plant, Ore Refinery, Barracks: stats from `src/data.js`, built and placed Red Alert
+- Construction Yard, Power Plant, Ore Refinery, Barracks: stats from the JS game's `src/data.js`, built and placed Red Alert
   style, rising on scaffolding for 2.5 s, each with its own small animations (crane, smoking stacks and a glowing
   window that goes dark on low power, filling silos and an ore belt, a flag). Damaged ones smoke; low power
   halves build speed; damaged plants make less power.
@@ -51,7 +51,7 @@ the Animations scene, which shows every type in 8 directions with Slow and Zoom 
 
 | File | What it holds |
 |---|---|
-| `scripts/data.gd` | Stats (autoload `Data`), copied from `src/data.js`; 32 px cells, so JS speeds and ranges are scaled by 32/24 |
+| `scripts/data.gd` | Stats (autoload `Data`), copied from the JS game's `src/data.js`; 32 px cells, so JS speeds and ranges are scaled by 32/24 |
 | `scripts/game.gd` | Game state (autoload `Game`): sides, credits, power, the grid, A* paths (`AStarGrid2D`), combat |
 | `scripts/main.gd` | The battle scene: map, bases, camera, touch and mouse controls, placing structures |
 | `scripts/infantry.gd` | A soldier's orders, movement, targeting and firing |
@@ -67,10 +67,10 @@ the Animations scene, which shows every type in 8 directions with Slow and Zoom 
 ## Testing without a screen
 
 ```
-godot --headless --path godot --fixed-fps 30 -s res://tests/battle_test.gd
+godot --headless --path . --fixed-fps 30 -s res://tests/battle_test.gd
 ```
 builds a base, trains infantry, fights the computer and prints the result. To record a preview video (needs a
-display, or `xvfb-run`): `godot --path godot --write-movie out.png --fixed-fps 30 --quit-after 300 res://scenes/main.tscn -- demo`,
+display, or `xvfb-run`): `godot --path . --write-movie out.png --fixed-fps 30 --quit-after 300 res://scenes/main.tscn -- demo`,
 then join the frames with ffmpeg. `res://scenes/anim_viewer.tscn -- anim=fire zoom=4 focus=1` records one animation.
 
 The plan for the rest of the port, online play included, is in `plans/godot-port.md`.
