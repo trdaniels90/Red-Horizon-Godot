@@ -301,12 +301,18 @@ func _draw() -> void:
 		var mid: Vector3 = (j.hip + j.chest) * 0.5   # under the middle of the fallen body
 		sh_at = _proj(Vector3(mid.x, mid.y, 0))
 	draw_set_transform(sh_at, 0, Vector2(1, 0.45) * sh_scale)
-	draw_circle(Vector2.ZERO, 5.5 if not dying else 7.0, shadow_c)
+	draw_circle(Vector2.ZERO, 4.0 if not dying else 7.0, shadow_c)
 	draw_set_transform(Vector2.ZERO)
+	if not dying:
+		# long shadow from the low sun, toward the lower right
+		var sdir := Data.SHADOW_DIR
+		var tipp := sdir * HEAD_H
+		var nrm := sdir.orthogonal().normalized()
+		draw_colored_polygon(PackedVector2Array([nrm * 2.6, tipp + nrm * 1.8, tipp + sdir.normalized() * 1.6, tipp - nrm * 1.8, -nrm * 2.6]), Color(0, 0, 0, 0.2 * fade))
 	if selected and not dying:
-		_draw_ellipse(Vector2.ZERO, 8.0, 3.6, Color(0.4, 1.0, 0.4, 0.9))
+		_draw_ellipse(Vector2.ZERO, 8.0, 3.6, Color(0.85, 0.9, 0.7, 0.85))
 
-	var uni: Color = _cols.uniform.lerp(_cols.team, 0.22)
+	var uni: Color = _cols.uniform.lerp(_cols.team, 0.05)
 	var trou: Color = _cols.trousers.darkened(0.25)
 	var team: Color = _cols.team
 	var helm: Color = _cols.helmet

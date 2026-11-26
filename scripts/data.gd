@@ -35,9 +35,13 @@ const INFANTRY := {
 }
 const INFANTRY_ORDER := ["rifle", "grenadier", "rocket", "engineer"]
 
+## The look (Company of Heroes style: muted colours, one low sun from the upper left).
+## Shadows fall toward the lower right: offset in px per px of height above the ground.
+const SHADOW_DIR := Vector2(0.62, 0.34)
+
 const FACTION_COLORS := {
-	"allies":  {"team": Color(0.25, 0.5, 1.0), "uniform": Color(0.42, 0.47, 0.34), "trousers": Color(0.33, 0.37, 0.27), "helmet": Color(0.36, 0.41, 0.29)},
-	"soviets": {"team": Color(0.92, 0.2, 0.15), "uniform": Color(0.56, 0.48, 0.34), "trousers": Color(0.44, 0.37, 0.26), "helmet": Color(0.35, 0.38, 0.28)},
+	"allies":  {"team": Color(0.36, 0.52, 0.78), "uniform": Color(0.42, 0.47, 0.34), "trousers": Color(0.33, 0.37, 0.27), "helmet": Color(0.36, 0.41, 0.29)},
+	"soviets": {"team": Color(0.74, 0.24, 0.18), "uniform": Color(0.56, 0.48, 0.34), "trousers": Color(0.44, 0.37, 0.26), "helmet": Color(0.35, 0.38, 0.28)},
 }
 
 func build_time(cost: float) -> float:

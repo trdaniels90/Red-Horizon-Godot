@@ -29,6 +29,23 @@ Structures: tap one in the sidebar to build it, tap it again when it says READY,
 - **Income:** each Refinery adds $6 a second, because Ore Trucks are vehicles. The ore fields are only drawn for now.
 - No fog of war, no sounds, no saves, no online play.
 
+## The look
+
+Aimed at the feel of Company of Heroes (only the feel; nothing is copied): muted, earthy colours, one low sun from the
+upper left with every soldier, tree, rock and structure casting a shadow toward the lower right (`Data.SHADOW_DIR`),
+and a battlefield that looks fought over.
+
+- **Ground** (`map.gd`): baked once into a texture: olive grass shaded by low hills, dry patches, churned mud, a
+  rutted dirt road between the bases with water in the ruts, ploughed fields with broken fences, old flooded
+  craters, layered tree canopies, faceted boulders, dull ochre ore.
+- **Scars** (`scars.gd`): every explosion leaves a crater and scorch that stays for the battle.
+- **Effects** (`fx.gd`): thin tracers, dirt spurts where bullets land, explosions as a brief flash, a fountain of
+  earth with falling clods and a slow column of grey-black smoke.
+- **Camera grade** (`shaders/grade.gdshader`, over the map but under the sidebar): lower saturation and more
+  contrast, cool shadows and warm highlights, haze toward the top, soft focus at the top and bottom edges (so the flat
+  map reads like a camera looking down at a slant), a vignette and light film grain. The numbers at the top of the
+  shader tune it.
+
 ## How the soldiers are animated (`scripts/soldier_rig.gd`)
 
 Soldiers are not sprite frames. Each one is a small 3D skeleton (feet, knees, hips, chest, shoulders, elbows,
@@ -60,7 +77,8 @@ the Animations scene, which shows every type in 8 directions with Slow and Zoom 
 | `scripts/production.gd` | Your build queues |
 | `scripts/ai.gd` | The stand-in computer opponent |
 | `scripts/ui.gd` | Sidebar and buttons |
-| `scripts/map.gd`, `fx.gd`, `projectile.gd` | Terrain; effects; rockets and grenades |
+| `scripts/map.gd`, `scars.gd`, `fx.gd`, `projectile.gd` | Terrain; craters left by explosions; effects; rockets and grenades |
+| `shaders/grade.gdshader` | The colour grade and camera look over the battlefield |
 | `scripts/anim_viewer.gd` | The animation test bench |
 | `tests/battle_test.gd` | A headless play-through (see below) |
 

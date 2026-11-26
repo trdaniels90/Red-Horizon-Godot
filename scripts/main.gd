@@ -70,12 +70,26 @@ func _ready() -> void:
 
 	if "demo" in OS.get_cmdline_user_args():
 		_demo(start)
+	if "overview" in OS.get_cmdline_user_args():   # a wide look at the map, for previews
+		cam.zoom = Vector2(1.0, 1.0)
+		cam.position = Game.cell_center(home + Vector2i(13, -12))
 
 	prod = preload("res://scripts/production.gd").new()
 	add_child(prod)
 	ai = preload("res://scripts/ai.gd").new()
 	add_child(ai)
+	# the camera look: colour grade, haze, soft edges (shaders/grade.gdshader), under the sidebar
+	var grade := CanvasLayer.new()
+	grade.layer = 1
+	var gr := ColorRect.new()
+	gr.set_anchors_preset(Control.PRESET_FULL_RECT)
+	gr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	gr.material = ShaderMaterial.new()
+	gr.material.shader = preload("res://shaders/grade.gdshader")
+	grade.add_child(gr)
+	add_child(grade)
 	ui = preload("res://scripts/ui.gd").new()
+	ui.layer = 2
 	add_child(ui)
 	ui.build(self, prod)
 

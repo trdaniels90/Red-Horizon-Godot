@@ -99,38 +99,67 @@ func _draw() -> void:
 	var wh := wall * rise
 	var roof_top := -depth          # back edge of the roof
 	var roof_bot := -wh             # front edge of the roof (top of the front wall)
-	var base := Color(0.55, 0.55, 0.52) if type != "barracks" else Color(0.45, 0.48, 0.38)
+	# weathered concrete; Soviet structures a little warmer, the Barracks in olive paint
+	var base := Color(0.50, 0.49, 0.45) if type != "barracks" else Color(0.38, 0.40, 0.30)
 	if Game.faction(side) == "soviets":
-		base = base.lerp(Color(0.6, 0.5, 0.45), 0.25)
-	var shade := 1.0 if hp > def.hp * 0.5 else 0.8
+		base = base.lerp(Color(0.52, 0.44, 0.38), 0.35)
+	var shade := 1.0 if hp > def.hp * 0.5 else 0.82
 	base = base * shade
 	base.a = 1.0
-	# concrete pad and shadow
-	draw_rect(Rect2(-hw - 2, -depth - 2, hw * 2 + 4, depth + 4), Color(0.35, 0.34, 0.31))
-	draw_rect(Rect2(-hw, roof_top + wh * 0.0, hw * 2 + 6, depth), Color(0, 0, 0, 0.18 * rise))
+	var sd := Data.SHADOW_DIR
+	# cast shadow toward the lower right, as tall as the walls
+	var o := sd * (wh + 6.0)
+	if rise > 0.05:
+		draw_colored_polygon(PackedVector2Array([Vector2(hw - 2, -depth + 4), Vector2(hw - 2, -depth + 4) + o, Vector2(hw - 2, 0) + o,
+		Vector2(-hw + 2, 0) + o, Vector2(-hw + 2, 0)]), Color(0.02, 0.03, 0.0, 0.34 * rise))
+	# concrete pad, dirt creeping onto its edges
+	draw_rect(Rect2(-hw - 3, -depth - 3, hw * 2 + 6, depth + 6), Color(0.40, 0.38, 0.34))
+	_grime(Rect2(-hw - 3, -depth - 3, hw * 2 + 6, depth + 6), 40, Color(0.30, 0.26, 0.19, 0.5), 2.2)
 	if built < 1.0:
 		_scaffold(rise)
-	# front wall
-	draw_rect(Rect2(-hw + 2, roof_bot, hw * 2 - 4, wh), base.darkened(0.35))
-	draw_rect(Rect2(-hw + 2, roof_bot + wh - 3, hw * 2 - 4, 3), team.darkened(0.2))   # team stripe
-	# roof
+	# front wall: in half shade, panel joints, dirt splashed up from the ground
+	var front := base.darkened(0.32)
+	draw_rect(Rect2(-hw + 2, roof_bot, hw * 2 - 4, wh), front)
+	for x in range(int(-hw) + 10, int(hw) - 4, 12):
+		draw_line(Vector2(x, roof_bot), Vector2(x, 0), front.darkened(0.15), 0.8)
+	for k in 4:
+		draw_rect(Rect2(-hw + 2, -wh * (0.08 + k * 0.06), hw * 2 - 4, wh * (0.08 + k * 0.06)), Color(0.20, 0.16, 0.10, 0.12))
+	draw_rect(Rect2(-hw + 2, roof_bot, hw * 2 - 4, 1.5), base.lightened(0.1))
+	draw_rect(Rect2(-hw + 2, roof_bot + wh * 0.35, 3, 2), team.darkened(0.25))   # small unit marking
+	# roof: lit from the upper left, darker toward the lower right, stained
 	var rr := Rect2(-hw + 2, roof_top + 4 - wh * 0.15, hw * 2 - 4, depth - 4 - wh * 0.85)
 	draw_rect(rr, base)
-	draw_rect(rr, base.darkened(0.45), false, 1.0)
+	for k in 5:
+		var f := (k + 1) / 6.0
+		draw_rect(Rect2(rr.position + rr.size * f, rr.size * (1.0 - f)), Color(0, 0, 0, 0.035))
+	_grime(rr, int(rr.size.x * rr.size.y / 40.0), Color(0.25, 0.22, 0.17, 0.25), 1.6)
+	draw_line(rr.position, Vector2(rr.end.x, rr.position.y), base.lightened(0.22), 1.2)
+	draw_line(rr.position, Vector2(rr.position.x, rr.end.y), base.lightened(0.15), 1.2)
+	draw_line(Vector2(rr.end.x, rr.position.y), rr.end, base.darkened(0.4), 1.2)
 	if built >= 0.6:
 		match type:
 			"cy": _draw_cy(rr, wh)
 			"power": _draw_power(rr, wh)
 			"refinery": _draw_refinery(rr, wh)
 			"barracks": _draw_barracks(rr, wh)
+	if hp < def.hp * 0.5:
+		_grime(rr, 14, Color(0.06, 0.05, 0.04, 0.6), 3.5)   # scorch and holes
 	if selected or hp < def.hp:
 		var y := -depth - 8
 		draw_rect(Rect2(-hw, y, hw * 2, 3), Color(0, 0, 0, 0.7))
 		var f := health_frac()
-		var c := Color(0.3, 0.9, 0.3) if f > 0.5 else (Color(0.95, 0.8, 0.2) if f > 0.25 else Color(0.95, 0.25, 0.2))
+		var c := Color(0.45, 0.75, 0.35) if f > 0.5 else (Color(0.9, 0.72, 0.25) if f > 0.25 else Color(0.85, 0.28, 0.2))
 		draw_rect(Rect2(-hw + 0.5, y + 0.5, (hw * 2 - 1) * f, 2), c)
 	if selected:
-		draw_rect(Rect2(-hw - 3, -depth - 3, hw * 2 + 6, depth + 6), Color(0.4, 1, 0.4, 0.8), false, 1.0)
+		draw_rect(Rect2(-hw - 3, -depth - 3, hw * 2 + 6, depth + 6), Color(0.85, 0.85, 0.7, 0.8), false, 1.0)
+
+## Stains and speckles, the same every frame for this structure.
+func _grime(r: Rect2, n: int, col: Color, size: float) -> void:
+	var g := RandomNumberGenerator.new()
+	g.seed = hash(cell) + n
+	for i in n:
+		var p := r.position + Vector2(g.randf(), g.randf()) * r.size
+		draw_circle(p, g.randf_range(0.4, 1.0) * size, col)
 
 func _ease(u: float) -> float:
 	return 1.0 - pow(1.0 - clamp(u, 0.0, 1.0), 2.0)
@@ -151,16 +180,16 @@ func _draw_cy(rr: Rect2, wh: float) -> void:
 		var dx := -hw * 0.5 + i * hw
 		draw_rect(Rect2(dx - 10, -wh + 4, 20, wh - 7), Color(0.3, 0.3, 0.3))
 		for k in 4:
-			draw_line(Vector2(dx - 10 + k * 6, -wh + 4), Vector2(dx - 6 + k * 6, -wh + 8), Color(0.9, 0.75, 0.1), 1.5)
+			draw_line(Vector2(dx - 10 + k * 6, -wh + 4), Vector2(dx - 6 + k * 6, -wh + 8), Color(0.72, 0.6, 0.2), 1.5)
 	# control cab and crane
 	draw_rect(Rect2(c.x - 14, c.y - 10, 28, 20), Color(0.42, 0.42, 0.4))
-	draw_rect(Rect2(c.x - 10, c.y - 6, 20, 6), Color(0.35, 0.6, 0.8, 0.9))
+	draw_rect(Rect2(c.x - 10, c.y - 6, 20, 6), Color(0.32, 0.4, 0.42, 0.9))
 	var ang := sin(t * 0.35) * 1.3 - 0.4
 	var tip := c + Vector2(cos(ang), sin(ang) * 0.6) * 40 + Vector2(0, -18)
 	var mast := c + Vector2(0, -18)
-	draw_line(c, mast, Color(0.85, 0.7, 0.1), 3.0)
-	draw_line(mast, tip, Color(0.9, 0.75, 0.12), 2.5)
-	draw_line(mast - (tip - mast) * 0.25, mast, Color(0.9, 0.75, 0.12), 2.5)
+	draw_line(c, mast, Color(0.55, 0.47, 0.22), 3.0)
+	draw_line(mast, tip, Color(0.6, 0.5, 0.24), 2.5)
+	draw_line(mast - (tip - mast) * 0.25, mast, Color(0.6, 0.5, 0.24), 2.5)
 	draw_rect(Rect2(mast - (tip - mast) * 0.25 - Vector2(3, 3), Vector2(6, 6)), Color(0.3, 0.3, 0.3))
 	var hook := tip + Vector2(0, 14 + sin(t * 1.3) * 5)
 	draw_line(tip, hook, Color(0.15, 0.15, 0.15), 0.8)
@@ -181,7 +210,7 @@ func _draw_power(rr: Rect2, wh: float) -> void:
 	draw_rect(Rect2(-12, -wh + 4, 24, wh - 8), Color(1.0, 0.7, 0.2, g))
 	# lightning sign on the roof
 	var c := rr.get_center() + Vector2(0, 8)
-	draw_colored_polygon(PackedVector2Array([c + Vector2(-2, -7), c + Vector2(4, -7), c + Vector2(0, -1), c + Vector2(4, -1), c + Vector2(-4, 8), c + Vector2(-1, 1), c + Vector2(-5, 1)]), Color(1, 0.85, 0.1))
+	draw_colored_polygon(PackedVector2Array([c + Vector2(-2, -7), c + Vector2(4, -7), c + Vector2(0, -1), c + Vector2(4, -1), c + Vector2(-4, 8), c + Vector2(-1, 1), c + Vector2(-5, 1)]), Color(0.75, 0.62, 0.2))
 
 func _draw_refinery(rr: Rect2, wh: float) -> void:
 	# processing hall on the left, two silos on the right
@@ -230,4 +259,4 @@ func _draw_barracks(rr: Rect2, wh: float) -> void:
 	# sandbags at the corners
 	for sx in [-1, 1]:
 		for k in 3:
-			draw_circle(Vector2(sx * (hw - 4) - sx * k * 4, 2), 2.2, Color(0.7, 0.62, 0.45))
+			draw_circle(Vector2(sx * (hw - 4) - sx * k * 4, 2), 2.2, Color(0.55, 0.49, 0.36))

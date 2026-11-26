@@ -1,12 +1,19 @@
 extends Node2D
-## The map: grass from noise (a small image scaled up smoothly), dirt, ore fields and woods.
-## Trees and rocks block movement. Draw calls are kept by Godot, so the map is drawn once.
+## The map, drawn in a muted, battle-worn style (after Company of Heroes): olive grass shaded by gentle hills,
+## a rutted dirt road between the bases, ploughed fields, mud and puddles, old shell craters, woods and boulders.
+## Ore fields, woods and rocks are the same rules as before; everything else is only paint.
+## The ground is baked once into a texture (8 texels a cell); the rest is drawn once and kept by Godot.
 
 const C := Data.CELL
+const RES := 8        # texels per cell
 var tex: ImageTexture
-var trees := []        # [pos, size]
-var rocks := []
+var detail: ImageTexture   # fine grit and grass blades, tiled over the whole map at full resolution
+var trees := []        # [pos, size, seed]
+var rocks := []        # [pos, size, seed]
+var fields := []       # [Rect2 in px] ploughed fields, for fences
+var road := PackedVector2Array()   # px
 var seed_v := 7
+var scars: Node2D
 
 func generate(seed_value: int, keep_clear: Array) -> void:
 	seed_v = seed_value
@@ -14,26 +21,8 @@ func generate(seed_value: int, keep_clear: Array) -> void:
 	rng.seed = seed_value
 	var w := Game.map_w
 	var h := Game.map_h
-	var noise := FastNoiseLite.new()
-	noise.seed = seed_value
-	noise.frequency = 0.035
-	var dirt := FastNoiseLite.new()
-	dirt.seed = seed_value + 1
-	dirt.frequency = 0.02
-	var res := 4    # texels per cell
-	var img := Image.create(w * res, h * res, false, Image.FORMAT_RGB8)
-	for y in h * res:
-		for x in w * res:
-			var n := noise.get_noise_2d(x, y) * 0.5 + 0.5
-			var d := dirt.get_noise_2d(x, y)
-			var g := Color(0.30, 0.42, 0.20).lerp(Color(0.40, 0.50, 0.25), n)
-			if d > 0.25:
-				g = g.lerp(Color(0.50, 0.43, 0.30), clamp((d - 0.25) * 4.0, 0.0, 0.85))
-			g = g * (0.94 + rng.randf() * 0.08)
-			img.set_pixel(x, y, g)
-	tex = ImageTexture.create_from_image(img)
 
-	# ore fields: near each base and one in the middle
+	# ore fields: near each base and one in the middle (rules, unchanged)
 	for f in [Vector2i(14, 36), Vector2i(34, 11), Vector2i(24, 24)]:
 		for y in range(-4, 5):
 			for x in range(-4, 5):
@@ -55,7 +44,7 @@ func generate(seed_value: int, keep_clear: Array) -> void:
 			var c2 := cc + Vector2i(rng.randi_range(-2, 2), rng.randi_range(-2, 2))
 			if Game.in_map(c2) and Game.blocked[Game.idx(c2)] == 0 and Game.ore[Game.idx(c2)] == 0:
 				Game.set_blocked(c2, 1)
-				trees.append([Game.cell_center(c2) + Vector2(rng.randf_range(-4, 4), rng.randf_range(-3, 3)), rng.randf_range(0.85, 1.2)])
+				trees.append([Game.cell_center(c2) + Vector2(rng.randf_range(-4, 4), rng.randf_range(-3, 3)), rng.randf_range(0.85, 1.2), rng.randi()])
 	# a few rocks
 	for k in 10:
 		var c3 := Vector2i(rng.randi_range(1, w - 2), rng.randi_range(1, h - 2))
@@ -65,42 +54,290 @@ func generate(seed_value: int, keep_clear: Array) -> void:
 				bad2 = true
 		if not bad2 and Game.blocked[Game.idx(c3)] == 0 and Game.ore[Game.idx(c3)] == 0:
 			Game.set_blocked(c3, 1)
-			rocks.append(Game.cell_center(c3))
+			rocks.append([Game.cell_center(c3), rng.randf_range(0.8, 1.15), rng.randi()])
+
+	# a winding road between the first two keep-clear points (the bases)
+	var a: Vector2 = Vector2(keep_clear[0]) * C
+	var b: Vector2 = Vector2(keep_clear[1]) * C
+	var n_side := (b - a).orthogonal().normalized()
+	for i in 41:
+		var u := i / 40.0
+		road.append(a.lerp(b, u) + n_side * sin(u * PI * 2.2 + 0.6) * 4.5 * C * sin(u * PI))
+	# ploughed fields in open ground
+	for k in 12:
+		if fields.size() >= 3:
+			break
+		var fr := Rect2(rng.randi_range(3, w - 12) * C, rng.randi_range(3, h - 10) * C, rng.randi_range(6, 9) * C, rng.randi_range(4, 6) * C)
+		var ok := true
+		for kc in keep_clear:
+			if fr.grow(5 * C).has_point(Vector2(kc) * C):
+				ok = false
+		for f2 in fields:
+			if fr.grow(C * 2).intersects(f2):
+				ok = false
+		if ok and _rect_free(fr):
+			fields.append(fr)
+
+	_bake(rng)
+
+	scars = preload("res://scripts/scars.gd").new()
+	scars.z_index = 1
+	add_child(scars)
+	# old shell craters from earlier fighting, away from the bases
+	for k in 26:
+		var p := Vector2(rng.randf_range(2, w - 2), rng.randf_range(2, h - 2)) * C
+		var near := false
+		for kc in keep_clear:
+			if p.distance_to(Vector2(kc) * C) < 7 * C:
+				near = true
+		if not near:
+			scars.add(p, rng.randf_range(1.0, 2.0), true)
 	queue_redraw()
+
+func _rect_free(r: Rect2) -> bool:
+	for y in range(int(r.position.y / C), int(r.end.y / C)):
+		for x in range(int(r.position.x / C), int(r.end.x / C)):
+			var c := Vector2i(x, y)
+			if not Game.in_map(c) or Game.blocked[Game.idx(c)] != 0 or Game.ore[Game.idx(c)] != 0:
+				return false
+	return true
+
+func _bake(rng: RandomNumberGenerator) -> void:
+	var w := Game.map_w * RES
+	var h := Game.map_h * RES
+	var px := float(C) / RES
+	var hill := FastNoiseLite.new()
+	hill.seed = seed_v + 3
+	hill.frequency = 0.012
+	hill.fractal_octaves = 3
+	var grass := FastNoiseLite.new()
+	grass.seed = seed_v
+	grass.frequency = 0.05
+	grass.fractal_octaves = 4
+	var mud := FastNoiseLite.new()
+	mud.seed = seed_v + 1
+	mud.frequency = 0.022
+	mud.fractal_octaves = 3
+	var fine := FastNoiseLite.new()
+	fine.seed = seed_v + 2
+	fine.frequency = 0.35
+
+	# distance to the road per texel, stamped segment by segment near the road only
+	var rd := PackedFloat32Array()
+	rd.resize(w * h)
+	rd.fill(1e9)
+	for i in road.size() - 1:
+		var lo := (Vector2(min(road[i].x, road[i + 1].x), min(road[i].y, road[i + 1].y)) / px - Vector2(1.5, 1.5) * RES).floor()
+		var hi := (Vector2(max(road[i].x, road[i + 1].x), max(road[i].y, road[i + 1].y)) / px + Vector2(1.5, 1.5) * RES).ceil()
+		for y in range(max(0, int(lo.y)), min(h, int(hi.y))):
+			for x in range(max(0, int(lo.x)), min(w, int(hi.x))):
+				var gp := (Vector2(x, y) + Vector2(0.5, 0.5)) * px
+				var d := gp.distance_to(Geometry2D.get_closest_point_to_segment(gp, road[i], road[i + 1]))
+				if d < rd[y * w + x]:
+					rd[y * w + x] = d
+
+	var heights := PackedFloat32Array()
+	heights.resize((w + 1) * (h + 1))
+	for y in h + 1:
+		for x in w + 1:
+			heights[y * (w + 1) + x] = hill.get_noise_2d(x, y)
+
+	var img := Image.create(w, h, false, Image.FORMAT_RGB8)
+	var g_dark := Color(0.28, 0.31, 0.17)
+	var g_lite := Color(0.40, 0.41, 0.23)
+	var g_dry := Color(0.50, 0.46, 0.29)
+	var mud_wet := Color(0.27, 0.22, 0.16)
+	var mud_dry := Color(0.44, 0.37, 0.26)
+	for y in h:
+		for x in w:
+			var gp := Vector2(x, y) * px
+			var n := grass.get_noise_2d(x, y) * 0.5 + 0.5
+			var f := fine.get_noise_2d(x, y)
+			var col := g_dark.lerp(g_lite, clamp(n * 1.3 - 0.1, 0.0, 1.0))
+			var dry := mud.get_noise_2d(x * 0.7 + 300, y * 0.7)
+			if dry > 0.2:
+				col = col.lerp(g_dry, clamp((dry - 0.2) * 2.5, 0.0, 0.6))
+			# churned mud patches
+			var m := mud.get_noise_2d(x, y)
+			if m > 0.28:
+				var mm: float = clamp((m - 0.28) * 4.0, 0.0, 1.0)
+				col = col.lerp(mud_dry.lerp(mud_wet, clamp((m - 0.4) * 3.0, 0.0, 1.0)), mm * 0.9)
+			# ploughed fields: furrows across the short side
+			for fr in fields:
+				if fr.has_point(gp):
+					var furrow := sin(gp.y * 0.9) * 0.5 + 0.5
+					col = Color(0.42, 0.35, 0.23).lerp(Color(0.33, 0.27, 0.18), furrow)
+					col = col.lerp(Color(0.48, 0.46, 0.28), clamp(n - 0.45, 0.0, 0.4))
+			# ore ground: dark churned earth
+			var oc := Vector2i(int(gp.x / C), int(gp.y / C))
+			if Game.ore[Game.idx(oc)] > 0:
+				col = col.lerp(Color(0.33, 0.27, 0.18), 0.55 + f * 0.15)
+			# road with two wheel ruts and a grassy crown
+			var d: float = rd[y * w + x] / C
+			if d < 1.35:
+				var edge: float = clamp((1.35 - d) * 3.0, 0.0, 1.0)
+				var rc := Color(0.47, 0.40, 0.29)
+				if abs(d - 0.5) < 0.16:
+					rc = Color(0.33, 0.27, 0.19)          # rut
+					if m > 0.32:
+						rc = Color(0.25, 0.24, 0.21)      # standing water in the rut
+				elif d < 0.25:
+					rc = rc.lerp(Color(0.38, 0.38, 0.22), 0.5)   # grass crown
+				col = col.lerp(rc, edge * (0.85 + f * 0.1))
+			# hill shading: light from the upper left
+			var i0 := y * (w + 1) + x
+			var slope := heights[i0] - heights[i0 + (w + 1) + 1]
+			var shade := 1.0 + slope * 6.0 + heights[i0] * 0.06
+			col = col * clamp(shade, 0.78, 1.2)
+			col = col * (0.95 + f * 0.06 + rng.randf() * 0.04)
+			img.set_pixel(x, y, col)
+	tex = ImageTexture.create_from_image(img)
+	texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED
+	var dimg := Image.create(128, 128, false, Image.FORMAT_RGBA8)
+	dimg.fill(Color(0, 0, 0, 0))
+	for i in 3400:
+		var p := Vector2(rng.randf() * 128, rng.randf() * 128)
+		var dark := rng.randf() < 0.6
+		var dc := Color(0.05, 0.06, 0.02, rng.randf_range(0.18, 0.4)) if dark else Color(0.75, 0.72, 0.5, rng.randf_range(0.1, 0.22))
+		var dir := Vector2(rng.randf_range(-0.5, 0.5), -1.0).normalized()
+		for k in rng.randi_range(1, 4):
+			var q := p + dir * k
+			var xi := posmod(int(q.x), 128)
+			var yi := posmod(int(q.y), 128)
+			var prev := dimg.get_pixel(xi, yi)
+			dimg.set_pixel(xi, yi, dc if dc.a > prev.a else prev)
+	detail = ImageTexture.create_from_image(dimg)
 
 func _draw() -> void:
 	if tex == null:
 		return
 	draw_texture_rect(tex, Rect2(0, 0, Game.map_w * C, Game.map_h * C), false)
+	draw_texture_rect(detail, Rect2(0, 0, Game.map_w * C, Game.map_h * C), true)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed_v + 99
-	# grass tufts
-	for i in 2500:
+	var sd := Data.SHADOW_DIR
+	# tufts of taller grass and weeds, a shade darker than the ground
+	for i in 1400:
 		var p := Vector2(rng.randf() * Game.map_w * C, rng.randf() * Game.map_h * C)
-		draw_line(p, p + Vector2(rng.randf_range(-1, 1), -2.5), Color(0.25, 0.36, 0.16, 0.6), 1.0)
-	# ore
+		var oc := Vector2i(int(p.x / C), int(p.y / C))
+		if Game.ore[Game.idx(oc)] > 0:
+			continue
+		var gc := Color(0.17, 0.21, 0.09, 0.8).lerp(Color(0.33, 0.33, 0.17, 0.8), rng.randf())
+		draw_circle(p + sd * 2.0, 1.6, Color(0, 0, 0, 0.12))
+		for k in 5:
+			var tip := p + Vector2(rng.randf_range(-2.2, 2.2), -rng.randf_range(1.5, 3.2))
+			draw_line(p + Vector2(rng.randf_range(-0.8, 0.8), 0), tip, gc, 0.6, true)
+	# pebbles and clods
+	for i in 900:
+		var p2 := Vector2(rng.randf() * Game.map_w * C, rng.randf() * Game.map_h * C)
+		var r := rng.randf_range(0.5, 1.3)
+		draw_circle(p2 + sd * 1.2, r, Color(0, 0, 0, 0.2))
+		draw_circle(p2, r, Color(0.5, 0.47, 0.4).lerp(Color(0.34, 0.29, 0.21), rng.randf()))
+	# fences around the fields: weathered posts and rails
+	for fr in fields:
+		_fence(fr, rng)
+	# ore: dull ochre and rust lumps in the churned earth
 	for y in Game.map_h:
 		for x in Game.map_w:
 			var o: int = Game.ore[y * Game.map_w + x]
 			if o == 0:
 				continue
 			var base := Vector2(x * C, y * C)
-			draw_rect(Rect2(base, Vector2(C, C)), Color(0.45, 0.37, 0.2, 0.25))
-			for k in o * 2 + 1:
-				var p2 := base + Vector2(rng.randf_range(4, C - 4), rng.randf_range(4, C - 4))
-				var r := rng.randf_range(1.0, 2.0)
-				draw_circle(p2 + Vector2(0.8, 0.8), r, Color(0.2, 0.15, 0.05, 0.5))
-				draw_circle(p2, r, Color(0.72, 0.58, 0.2))
-				draw_circle(p2 - Vector2(r * 0.3, r * 0.3), r * 0.35, Color(0.95, 0.85, 0.5))
-	for p3 in rocks:
-		draw_circle(p3 + Vector2(2, 3), 9, Color(0, 0, 0, 0.25))
-		draw_circle(p3, 9, Color(0.48, 0.46, 0.42))
-		draw_circle(p3 + Vector2(-3, -3), 4, Color(0.6, 0.58, 0.54))
+			for k in o * 3 + 2:
+				var p3 := base + Vector2(rng.randf_range(3, C - 3), rng.randf_range(3, C - 3))
+				var r3 := rng.randf_range(1.0, 2.3)
+				var oc2 := Color(0.66, 0.52, 0.24).lerp(Color(0.55, 0.33, 0.18), rng.randf())
+				draw_circle(p3 + sd * 1.6, r3, Color(0.1, 0.07, 0.03, 0.35))
+				draw_circle(p3, r3, oc2.darkened(0.3))
+				draw_circle(p3 - Vector2(r3, r3) * 0.2, r3 * 0.75, oc2)
+				draw_circle(p3 - Vector2(r3, r3) * 0.4, r3 * 0.3, oc2.lightened(0.35))
+	# shadows first so a wood reads as one dark mass
+	for rk in rocks:
+		_rock_shadow(rk)
 	for tr in trees:
 		var p4: Vector2 = tr[0]
 		var s: float = tr[1]
-		draw_circle(p4 + Vector2(5, 4) * s, 12 * s, Color(0, 0, 0, 0.25))
-		draw_line(p4 + Vector2(0, 4), p4 + Vector2(0, -4), Color(0.35, 0.25, 0.15), 3)
-		draw_circle(p4 + Vector2(0, -8) * s, 12 * s, Color(0.16, 0.30, 0.12))
-		draw_circle(p4 + Vector2(-3, -11) * s, 8 * s, Color(0.22, 0.38, 0.16))
-		draw_circle(p4 + Vector2(-5, -13) * s, 4 * s, Color(0.30, 0.46, 0.22))
+		_blob_shadow(p4 + sd * 18.0 * s, 13.0 * s, 0.32)
+	for rk in rocks:
+		_rock(rk)
+	var sorted := trees.duplicate()
+	sorted.sort_custom(func(x, y): return x[0].y < y[0].y)
+	for tr in sorted:
+		_tree(tr)
+
+func _blob_shadow(p: Vector2, r: float, a: float) -> void:
+	draw_set_transform(p, 0.0, Vector2(1.0, 0.7))
+	draw_circle(Vector2.ZERO, r, Color(0.02, 0.03, 0.0, a * 0.6))
+	draw_circle(Vector2.ZERO, r * 0.75, Color(0.02, 0.03, 0.0, a * 0.5))
+	draw_set_transform(Vector2.ZERO)
+
+func _tree(tr: Array) -> void:
+	var p: Vector2 = tr[0]
+	var s: float = tr[1]
+	var r := RandomNumberGenerator.new()
+	r.seed = tr[2]
+	# trunk
+	draw_line(p + Vector2(0, 3), p + Vector2(0, -8 * s), Color(0.22, 0.17, 0.12), 3.0 * s)
+	var top := p + Vector2(0, -14.0 * s)
+	var blobs := []
+	for k in 9:
+		var ang := r.randf() * TAU
+		var dist := r.randf_range(0, 8.0) * s
+		blobs.append([top + Vector2(cos(ang), sin(ang) * 0.8) * dist, r.randf_range(5.0, 8.0) * s])
+	blobs.sort_custom(func(x, y): return x[0].y < y[0].y)
+	var dark := Color(0.12, 0.17, 0.08)
+	var mid := Color(0.20, 0.27, 0.12).lerp(Color(0.27, 0.29, 0.13), r.randf())
+	var lite := Color(0.36, 0.41, 0.20)
+	for bl in blobs:
+		draw_circle(bl[0], bl[1], dark)
+	for bl in blobs:
+		draw_circle(bl[0] + Vector2(-0.6, -0.8) * bl[1] * 0.2, bl[1] * 0.85, mid)
+	for bl in blobs:
+		draw_circle(bl[0] + Vector2(-1.0, -1.2) * bl[1] * 0.3, bl[1] * 0.45, lite)
+		# leaf speckle
+		for k in 3:
+			var q: Vector2 = bl[0] + Vector2(r.randf_range(-1, 1), r.randf_range(-1, 1)) * bl[1] * 0.7
+			draw_circle(q, 0.9 * s, lite.lightened(0.12) if q.x + q.y < bl[0].x + bl[0].y else dark)
+
+func _rock_shadow(rk: Array) -> void:
+	_blob_shadow(rk[0] + Data.SHADOW_DIR * 9.0 * rk[1], 9.0 * rk[1], 0.35)
+
+func _rock(rk: Array) -> void:
+	var p: Vector2 = rk[0]
+	var s: float = rk[1]
+	var r := RandomNumberGenerator.new()
+	r.seed = rk[2]
+	var pts := PackedVector2Array()
+	for k in 9:
+		var ang := TAU * k / 9.0
+		pts.append(p + Vector2(cos(ang), sin(ang) * 0.75) * r.randf_range(7.5, 10.0) * s + Vector2(0, -3 * s))
+	draw_colored_polygon(pts, Color(0.32, 0.31, 0.28))
+	# lit upper-left facets
+	var lit := PackedVector2Array([p + Vector2(0, -3 * s)])
+	for k in range(4, 8):
+		lit.append(pts[k])
+	draw_colored_polygon(lit, Color(0.52, 0.50, 0.45))
+	draw_colored_polygon(PackedVector2Array([p + Vector2(0, -3 * s), pts[3], pts[4]]), Color(0.44, 0.42, 0.38))
+	draw_polyline(pts + PackedVector2Array([pts[0]]), Color(0.18, 0.17, 0.15), 0.8, true)
+	# moss
+	draw_circle(pts[6].lerp(p, 0.4), 1.6 * s, Color(0.3, 0.36, 0.18, 0.8))
+
+func _fence(fr: Rect2, rng: RandomNumberGenerator) -> void:
+	var wood := Color(0.36, 0.30, 0.22)
+	var corners := [fr.position, Vector2(fr.end.x, fr.position.y), fr.end, Vector2(fr.position.x, fr.end.y)]
+	for i in 4:
+		var a: Vector2 = corners[i]
+		var b: Vector2 = corners[(i + 1) % 4]
+		var gap := rng.randf_range(0.25, 0.7)    # a gate or a broken stretch on each side
+		var n := int(a.distance_to(b) / 12.0)
+		for k in n + 1:
+			var u := float(k) / n
+			if abs(u - gap) < 0.08:
+				continue
+			var p := a.lerp(b, u)
+			draw_line(p + Data.SHADOW_DIR * 0.0, p + Data.SHADOW_DIR * 5.0, Color(0, 0, 0, 0.25), 1.2)
+			draw_line(p, p + Vector2(0, -5), wood.darkened(0.2), 1.4)
+			if k < n and abs(u + 0.5 / n - gap) > 0.1:
+				var q := a.lerp(b, float(k + 1) / n)
+				draw_line(p + Vector2(0, -4), q + Vector2(0, -4), wood, 0.9)
+				draw_line(p + Vector2(0, -2), q + Vector2(0, -2), wood.darkened(0.1), 0.8)
