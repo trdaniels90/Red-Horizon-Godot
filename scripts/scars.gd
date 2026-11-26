@@ -10,6 +10,8 @@ func _ready() -> void:
 
 func add(p: Vector2, s: float, old := false) -> void:
 	marks.append([p, s, randi(), old])
+	if get_parent().has_method("paint_crater"):
+		get_parent().paint_crater(p, s, old)
 	if marks.size() > MAX:
 		marks.pop_front()
 	queue_redraw()

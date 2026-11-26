@@ -268,6 +268,20 @@ func _xf(v: Vector3, dp: Array) -> Vector3:
 	v.z = max(v.z, 0.2) + dp[3]
 	return v
 
+## The posed joints in map space for the 3D view: Vector3(east px, up px, south px) from the soldier's feet.
+func world_joints() -> Dictionary:
+	var fw := Vector2(cos(facing), sin(facing))
+	var sd := Vector2(-fw.y, fw.x)
+	var dp := _death_params() if anim == Anim.DIE else []
+	var j := _pose()
+	var out := {}
+	for k in j.keys():
+		if j[k] is Vector3:
+			var v := _xf(j[k], dp)
+			var g := fw * v.x + sd * v.y
+			out[k] = Vector3(g.x, v.z, g.y)
+	return out
+
 # ---------------------------------------------------------------- drawing
 
 var _fw := Vector2.RIGHT

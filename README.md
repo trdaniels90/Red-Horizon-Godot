@@ -29,22 +29,28 @@ Structures: tap one in the sidebar to build it, tap it again when it says READY,
 - **Income:** each Refinery adds $6 a second, because Ore Trucks are vehicles. The ore fields are only drawn for now.
 - No fog of war, no sounds, no saves, no online play.
 
-## The look
+## The look (3D)
 
-Aimed at the feel of Company of Heroes (only the feel; nothing is copied): muted, earthy colours, one low sun from the
-upper left with every soldier, tree, rock and structure casting a shadow toward the lower right (`Data.SHADOW_DIR`),
-and a battlefield that looks fought over.
+Aimed at the feel of Company of Heroes (only the feel; nothing is copied). The battle is drawn in 3D by
+`scripts/view3d.gd`, which only reads the game state, so the rules are untouched and still run on the flat map
+(the old 2D drawing is kept but hidden). One map cell is one 3D unit.
 
-- **Ground** (`map.gd`): baked once into a texture: olive grass shaded by low hills, dry patches, churned mud, a
-  rutted dirt road between the bases with water in the ruts, ploughed fields with broken fences, old flooded
-  craters, layered tree canopies, faceted boulders, dull ochre ore.
-- **Scars** (`scars.gd`): every explosion leaves a crater and scorch that stays for the battle.
-- **Effects** (`fx.gd`): thin tracers, dirt spurts where bullets land, explosions as a brief flash, a fountain of
-  earth with falling clods and a slow column of grey-black smoke.
-- **Camera grade** (`shaders/grade.gdshader`, over the map but under the sidebar): lower saturation and more
-  contrast, cool shadows and warm highlights, haze toward the top, soft focus at the top and bottom edges (so the flat
-  map reads like a camera looking down at a slant), a vignette and light film grain. The numbers at the top of the
-  shader tune it.
+- **Camera:** perspective, on a "crane": zoomed out it looks down steeply, zoomed in it drops low and level. Pan and
+  zoom as before; taps, box select and placing go through the 3D camera.
+- **Light:** a low sun from the upper left with real shadows, filmic tone mapping, haze (fog) into the distance, a
+  little glow on fire. `shaders/grade.gdshader` adds the final colour grade, vignette and grain over the view.
+- **Ground** (`map.gd` bakes the colours, `shaders/ground.gdshader` adds grit): dry golden grass, a rutted dirt road,
+  ploughed fields with broken fences, mud, craters (every explosion paints a new one), gentle hills, and rolling
+  country with woods beyond the map edge. Thousands of swaying grass tufts, lumpy trees (`foliage.gdshader`), boulders,
+  ore lumps.
+- **Structures:** built from simple shapes with weathered, stained, rain-streaked surfaces (`weathered.gdshader`):
+  the Construction Yard's hall, cab and turning crane, the Power Plant's cooling towers (smoking while powered) and
+  glowing window, the Refinery's hall, silos and conveyor, the Barracks' Quonset hut and sandbags; waving team flags
+  (`flag.gdshader`); crates, drums and sandbags around them; damage darkens and scorches them and they smoke.
+- **Soldiers:** the same animated skeleton as before (`soldier_rig.gd` `world_joints()`), now drawn as 3D limbs,
+  helmet, pack and weapon, with muzzle flashes; bodies sink away after a while.
+- **Effects:** tracers, dirt spurts, explosions (flash, earth thrown up, clods, a slow smoke column), rocket trails.
+- Headless runs (the test) build no 3D scenery.
 
 ## How the soldiers are animated (`scripts/soldier_rig.gd`)
 
@@ -77,8 +83,9 @@ the Animations scene, which shows every type in 8 directions with Slow and Zoom 
 | `scripts/production.gd` | Your build queues |
 | `scripts/ai.gd` | The stand-in computer opponent |
 | `scripts/ui.gd` | Sidebar and buttons |
-| `scripts/map.gd`, `scars.gd`, `fx.gd`, `projectile.gd` | Terrain; craters left by explosions; effects; rockets and grenades |
-| `shaders/grade.gdshader` | The colour grade and camera look over the battlefield |
+| `scripts/view3d.gd` | The 3D view: camera, light, terrain, scenery, structure models, soldiers, effects |
+| `scripts/map.gd`, `scars.gd`, `fx.gd`, `projectile.gd` | Map colours and scenery positions; craters; effects; rockets and grenades (game side) |
+| `shaders/` | Ground, foliage, weathered surfaces, grass, flags, and the colour grade |
 | `scripts/anim_viewer.gd` | The animation test bench |
 | `tests/battle_test.gd` | A headless play-through (see below) |
 
@@ -88,7 +95,7 @@ the Animations scene, which shows every type in 8 directions with Slow and Zoom 
 godot --headless --path . --fixed-fps 30 -s res://tests/battle_test.gd
 ```
 builds a base, trains infantry, fights the computer and prints the result. To record a preview video (needs a
-display, or `xvfb-run`): `godot --path . --write-movie out.png --fixed-fps 30 --quit-after 300 res://scenes/main.tscn -- demo`,
+display, or `xvfb-run`): `godot --path . --write-movie out.png --fixed-fps 30 --quit-after 300 res://scenes/main.tscn -- demo` (or `-- overview` for a pass over the enemy base),
 then join the frames with ffmpeg. `res://scenes/anim_viewer.tscn -- anim=fire zoom=4 focus=1` records one animation.
 
 The plan for the rest of the port, online play included, is in `plans/godot-port.md`.

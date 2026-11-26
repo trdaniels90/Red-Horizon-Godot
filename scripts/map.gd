@@ -1,5 +1,7 @@
 extends Node2D
-## The map, drawn in a muted, battle-worn style (after Company of Heroes): olive grass shaded by gentle hills,
+## The map's ground colours and scenery positions. The 3D view (view3d.gd) shows the baked ground texture on its
+## terrain and builds trees, rocks, fences and ore from the lists here; the flat drawing below is kept but hidden.
+## Style (after Company of Heroes): dry golden grass,
 ## a rutted dirt road between the bases, ploughed fields, mud and puddles, old shell craters, woods and boulders.
 ## Ore fields, woods and rocks are the same rules as before; everything else is only paint.
 ## The ground is baked once into a texture (8 texels a cell); the rest is drawn once and kept by Godot.
@@ -7,6 +9,7 @@ extends Node2D
 const C := Data.CELL
 const RES := 8        # texels per cell
 var tex: ImageTexture
+var ground_img: Image      # kept so explosions can paint craters into it
 var detail: ImageTexture   # fine grit and grass blades, tiled over the whole map at full resolution
 var trees := []        # [pos, size, seed]
 var rocks := []        # [pos, size, seed]
@@ -106,10 +109,6 @@ func _bake(rng: RandomNumberGenerator) -> void:
 	var w := Game.map_w * RES
 	var h := Game.map_h * RES
 	var px := float(C) / RES
-	var hill := FastNoiseLite.new()
-	hill.seed = seed_v + 3
-	hill.frequency = 0.012
-	hill.fractal_octaves = 3
 	var grass := FastNoiseLite.new()
 	grass.seed = seed_v
 	grass.frequency = 0.05
@@ -136,18 +135,12 @@ func _bake(rng: RandomNumberGenerator) -> void:
 				if d < rd[y * w + x]:
 					rd[y * w + x] = d
 
-	var heights := PackedFloat32Array()
-	heights.resize((w + 1) * (h + 1))
-	for y in h + 1:
-		for x in w + 1:
-			heights[y * (w + 1) + x] = hill.get_noise_2d(x, y)
-
 	var img := Image.create(w, h, false, Image.FORMAT_RGB8)
-	var g_dark := Color(0.28, 0.31, 0.17)
-	var g_lite := Color(0.40, 0.41, 0.23)
-	var g_dry := Color(0.50, 0.46, 0.29)
-	var mud_wet := Color(0.27, 0.22, 0.16)
-	var mud_dry := Color(0.44, 0.37, 0.26)
+	var g_dark := Color(0.36, 0.39, 0.22)
+	var g_lite := Color(0.56, 0.52, 0.33)
+	var g_dry := Color(0.64, 0.57, 0.39)
+	var mud_wet := Color(0.35, 0.29, 0.21)
+	var mud_dry := Color(0.56, 0.48, 0.35)
 	for y in h:
 		for x in w:
 			var gp := Vector2(x, y) * px
@@ -166,31 +159,28 @@ func _bake(rng: RandomNumberGenerator) -> void:
 			for fr in fields:
 				if fr.has_point(gp):
 					var furrow := sin(gp.y * 0.9) * 0.5 + 0.5
-					col = Color(0.42, 0.35, 0.23).lerp(Color(0.33, 0.27, 0.18), furrow)
-					col = col.lerp(Color(0.48, 0.46, 0.28), clamp(n - 0.45, 0.0, 0.4))
+					col = Color(0.54, 0.45, 0.31).lerp(Color(0.41, 0.34, 0.23), furrow)
+					col = col.lerp(Color(0.62, 0.58, 0.36), clamp(n - 0.45, 0.0, 0.4))
 			# ore ground: dark churned earth
 			var oc := Vector2i(int(gp.x / C), int(gp.y / C))
 			if Game.ore[Game.idx(oc)] > 0:
-				col = col.lerp(Color(0.33, 0.27, 0.18), 0.55 + f * 0.15)
+				col = col.lerp(Color(0.40, 0.33, 0.23), 0.55 + f * 0.15)
 			# road with two wheel ruts and a grassy crown
 			var d: float = rd[y * w + x] / C
 			if d < 1.35:
 				var edge: float = clamp((1.35 - d) * 3.0, 0.0, 1.0)
-				var rc := Color(0.47, 0.40, 0.29)
+				var rc := Color(0.63, 0.56, 0.42)
 				if abs(d - 0.5) < 0.16:
-					rc = Color(0.33, 0.27, 0.19)          # rut
+					rc = Color(0.46, 0.39, 0.29)          # rut
 					if m > 0.32:
-						rc = Color(0.25, 0.24, 0.21)      # standing water in the rut
+						rc = Color(0.30, 0.29, 0.26)      # standing water in the rut
 				elif d < 0.25:
-					rc = rc.lerp(Color(0.38, 0.38, 0.22), 0.5)   # grass crown
+					rc = rc.lerp(Color(0.56, 0.54, 0.34), 0.5)   # grass crown
 				col = col.lerp(rc, edge * (0.85 + f * 0.1))
-			# hill shading: light from the upper left
-			var i0 := y * (w + 1) + x
-			var slope := heights[i0] - heights[i0 + (w + 1) + 1]
-			var shade := 1.0 + slope * 6.0 + heights[i0] * 0.06
-			col = col * clamp(shade, 0.78, 1.2)
 			col = col * (0.95 + f * 0.06 + rng.randf() * 0.04)
 			img.set_pixel(x, y, col)
+	img.generate_mipmaps()
+	ground_img = img
 	tex = ImageTexture.create_from_image(img)
 	texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED
 	var dimg := Image.create(128, 128, false, Image.FORMAT_RGBA8)
@@ -198,7 +188,7 @@ func _bake(rng: RandomNumberGenerator) -> void:
 	for i in 3400:
 		var p := Vector2(rng.randf() * 128, rng.randf() * 128)
 		var dark := rng.randf() < 0.6
-		var dc := Color(0.05, 0.06, 0.02, rng.randf_range(0.18, 0.4)) if dark else Color(0.75, 0.72, 0.5, rng.randf_range(0.1, 0.22))
+		var dc := Color(0.22, 0.2, 0.1, rng.randf_range(0.2, 0.45)) if dark else Color(0.86, 0.8, 0.6, rng.randf_range(0.15, 0.3))
 		var dir := Vector2(rng.randf_range(-0.5, 0.5), -1.0).normalized()
 		for k in rng.randi_range(1, 4):
 			var q := p + dir * k
@@ -341,3 +331,32 @@ func _fence(fr: Rect2, rng: RandomNumberGenerator) -> void:
 				var q := a.lerp(b, float(k + 1) / n)
 				draw_line(p + Vector2(0, -4), q + Vector2(0, -4), wood, 0.9)
 				draw_line(p + Vector2(0, -2), q + Vector2(0, -2), wood.darkened(0.1), 0.8)
+
+## Paint a crater into the ground texture (the 3D view shows the ground through it).
+func paint_crater(p: Vector2, s: float, old: bool) -> void:
+	if ground_img == null:
+		return
+	ground_img.clear_mipmaps()
+	var c := p / C * RES
+	var r := 0.22 * RES * s
+	var g := RandomNumberGenerator.new()
+	g.seed = hash(p)
+	for y in range(int(c.y - r * 2.2), int(c.y + r * 2.2) + 1):
+		for x in range(int(c.x - r * 2.2), int(c.x + r * 2.2) + 1):
+			if x < 0 or y < 0 or x >= ground_img.get_width() or y >= ground_img.get_height():
+				continue
+			var d := Vector2(x, y).distance_to(c) / r * (0.9 + g.randf() * 0.2)
+			var col := ground_img.get_pixel(x, y)
+			if d < 0.75:
+				col = Color(0.20, 0.16, 0.11) if not old else Color(0.27, 0.27, 0.24)
+			elif d < 1.15:
+				col = col.lerp(Color(0.30, 0.24, 0.17), 0.9)
+			elif d < 1.5:
+				col = col.lerp(Color(0.47, 0.39, 0.28), 0.75)       # thrown-up earth
+			elif d < 2.2 and not old:
+				col = col.lerp(Color(0.18, 0.15, 0.11), 0.35 * (2.2 - d))   # scorch
+			else:
+				continue
+			ground_img.set_pixel(x, y, col)
+	ground_img.generate_mipmaps()
+	tex.update(ground_img)

@@ -4,11 +4,11 @@ shader_type canvas_item;
 // a camera looking down at a slant, a vignette and a little film grain.
 
 uniform sampler2D screen_tex : hint_screen_texture, filter_linear;
-uniform float saturation = 0.76;
+uniform float saturation = 0.85;
 uniform float contrast = 1.08;
-uniform float vignette = 0.3;
-uniform float haze = 0.16;
-uniform float blur_px = 1.5;
+uniform float vignette = 0.35;
+uniform float haze = 0.04;
+uniform float blur_px = 1.2;
 uniform float grain = 0.022;
 
 float hash(vec2 p) {
