@@ -1,0 +1,76 @@
+# Red Horizon, Godot port
+
+A rewrite of Red Horizon in Godot 4 (GDScript), on the branch `claude/godot-port`. The JavaScript game
+in the rest of this repository is untouched and still the released game.
+
+## Open and play
+
+1. Install Godot 4.3 or later (the standard build, not .NET): https://godotengine.org/download
+2. In the Project Manager choose **Import**, pick `godot/project.godot`, then press **Run** (F5).
+
+Controls: tap or click a soldier to select (shift-click adds), tap the ground to move, tap an enemy to attack.
+Drag pans on a phone (turn on **Box select** to drag a box instead); with a mouse, left-drag draws a box,
+right-click deselects or cancels placing, the middle button or WASD/arrows pan, the wheel or a pinch zooms.
+Structures: tap one in the sidebar to build it, tap it again when it says READY, then tap the map to place it
+(green = allowed, within 2 cells of your own structures). **Animations** opens the animation test bench.
+
+## What is in it (first step)
+
+- One 48x48 map: grass, dirt, three ore fields, woods and rocks that block movement.
+- Construction Yard, Power Plant, Ore Refinery, Barracks: stats from `src/data.js`, built and placed Red Alert
+  style, rising on scaffolding for 2.5 s, each with its own small animations (crane, smoking stacks and a glowing
+  window that goes dark on low power, filling silos and an ore belt, a flag). Damaged ones smoke; low power
+  halves build speed; damaged plants make less power.
+- Infantry: Rifle Infantry, Grenadier (Soviets), Rocket Soldier, Engineer, with the JS game's stats.
+- A small computer opponent (Soviets) that trains infantry and attacks in squads of five. Not the real AI yet.
+
+### Stand-ins until later steps
+
+- **Income:** each Refinery adds $6 a second, because Ore Trucks are vehicles. The ore fields are only drawn for now.
+- No fog of war, no sounds, no saves, no online play.
+
+## How the soldiers are animated (`scripts/soldier_rig.gd`)
+
+Soldiers are not sprite frames. Each one is a small 3D skeleton (feet, knees, hips, chest, shoulders, elbows,
+hands, head, weapon) posed every frame and drawn in the 3/4 top-down view. So:
+
+- **Turning is smooth** in every direction (not 8 or 16 fixed facings), at 9 radians a second.
+- **Walking is tied to distance**: the step cycle advances by how far the soldier actually moved, so feet never
+  slide, and soldiers slow down for sharp turns.
+- **Idle**: breathing, shifting weight, looking around now and then.
+- **Aim and fire**: a braced stance; recoil, muzzle flash (rifles: bursts of 3), rocket backblast, and the
+  Grenadier's wind-up and throw, with the grenade leaving the hand part way through.
+- **Death**: falling backward, falling forward, crumpling at the knees, or (grenades and rockets) being thrown back
+  through the air in a flip. Bodies stay for 7 s, then fade.
+- Limbs are drawn back to front by depth, so arms and the weapon pass correctly in front of or behind the body.
+
+Tune the look in `soldier_rig.gd` (`STRIDE_AMP`, `LIFT`, heights, colours in `data.gd` `FACTION_COLORS`) and check it in
+the Animations scene, which shows every type in 8 directions with Slow and Zoom buttons.
+
+## Files
+
+| File | What it holds |
+|---|---|
+| `scripts/data.gd` | Stats (autoload `Data`), copied from `src/data.js`; 32 px cells, so JS speeds and ranges are scaled by 32/24 |
+| `scripts/game.gd` | Game state (autoload `Game`): sides, credits, power, the grid, A* paths (`AStarGrid2D`), combat |
+| `scripts/main.gd` | The battle scene: map, bases, camera, touch and mouse controls, placing structures |
+| `scripts/infantry.gd` | A soldier's orders, movement, targeting and firing |
+| `scripts/soldier_rig.gd` | How a soldier looks and moves |
+| `scripts/building.gd` | Structures: drawing, build-up, damage, animations |
+| `scripts/production.gd` | Your build queues |
+| `scripts/ai.gd` | The stand-in computer opponent |
+| `scripts/ui.gd` | Sidebar and buttons |
+| `scripts/map.gd`, `fx.gd`, `projectile.gd` | Terrain; effects; rockets and grenades |
+| `scripts/anim_viewer.gd` | The animation test bench |
+| `tests/battle_test.gd` | A headless play-through (see below) |
+
+## Testing without a screen
+
+```
+godot --headless --path godot --fixed-fps 30 -s res://tests/battle_test.gd
+```
+builds a base, trains infantry, fights the computer and prints the result. To record a preview video (needs a
+display, or `xvfb-run`): `godot --path godot --write-movie out.png --fixed-fps 30 --quit-after 300 res://scenes/main.tscn -- demo`,
+then join the frames with ffmpeg. `res://scenes/anim_viewer.tscn -- anim=fire zoom=4 focus=1` records one animation.
+
+The plan for the rest of the port, online play included, is in `plans/godot-port.md`.
